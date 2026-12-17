@@ -361,6 +361,18 @@ impl SplitStreamVault {
 
     // ── View functions (read-only, no auth) ────────────────────────────────
 
+    /// Stored admin address. Returns `NotInitialized` (1) before `initialize`.
+    /// Read-only: no storage writes, no TTL bump and no event.
+    pub fn get_admin(env: Env) -> Result<Address, SplitStreamError> {
+        storage::get_admin(&env)
+    }
+
+    /// Stored oracle address. Returns `NotInitialized` (1) before `initialize`.
+    /// Read-only: no storage writes, no TTL bump and no event.
+    pub fn get_oracle(env: Env) -> Result<Address, SplitStreamError> {
+        storage::get_oracle(&env)
+    }
+
     /// Claimable pull-payment balance for a contributor.
     pub fn get_balance(env: Env, contributor: Address) -> i128 {
         storage::get_balance(&env, &contributor)

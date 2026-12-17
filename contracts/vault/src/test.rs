@@ -1701,3 +1701,30 @@ mod cycle_root_and_ttl {
         assert!(ttl() >= INSTANCE_TTL_LEDGERS);
     }
 }
+
+mod views {
+    use super::*;
+
+    #[test]
+    fn get_admin_and_get_oracle_return_the_stored_addresses() {
+        let t = setup();
+        assert_eq!(t.client().get_admin(), t.admin);
+        assert_eq!(t.client().get_oracle(), t.oracle);
+        assert_ne!(t.admin, t.oracle);
+    }
+
+    #[test]
+    fn get_admin_and_get_oracle_report_not_initialized() {
+        let env = Env::default();
+        let contract_id = env.register(SplitStreamVault, ());
+        let client = SplitStreamVaultClient::new(&env, &contract_id);
+        assert_eq!(
+            client.try_get_admin(),
+            Err(Ok(SplitStreamError::NotInitialized))
+        );
+        assert_eq!(
+            client.try_get_oracle(),
+            Err(Ok(SplitStreamError::NotInitialized))
+        );
+    }
+}
