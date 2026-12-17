@@ -591,6 +591,43 @@ mod fixed_vesting_sweep {
     }
 
     #[test]
+    fn get_fixed_share_lookups_match_the_share_list() {
+        let t = setup();
+        let stranger = Address::generate(&t.env);
+
+        // Unconfigured list: None for every address.
+        assert_eq!(t.client().get_fixed_share(&t.admin), None);
+        assert_eq!(t.client().get_fixed_share(&stranger), None);
+        assert!(t.client().get_fixed_shares().is_empty());
+
+        let shares = vec![
+            &t.env,
+            (t.admin.clone(), 5_000_u32),
+            (t.oracle.clone(), 3_000_u32),
+            (t.contract_id.clone(), 2_000_u32),
+        ];
+        t.client().configure_fixed_shares(&shares);
+
+        // Present recipients resolve to their exact basis points.
+        assert_eq!(t.client().get_fixed_share(&t.admin), Some(5_000));
+        assert_eq!(t.client().get_fixed_share(&t.oracle), Some(3_000));
+        assert_eq!(t.client().get_fixed_share(&t.contract_id), Some(2_000));
+        // Absent recipient resolves to None.
+        assert_eq!(t.client().get_fixed_share(&stranger), None);
+
+        // Consistent with get_fixed_shares for every configured entry.
+        for (address, bps) in t.client().get_fixed_shares().iter() {
+            assert_eq!(t.client().get_fixed_share(&address), Some(bps));
+        }
+
+        // Re-configuring keeps the lookup consistent with the new list.
+        let updated = vec![&t.env, (t.admin.clone(), 10_000_u32)];
+        t.client().configure_fixed_shares(&updated);
+        assert_eq!(t.client().get_fixed_share(&t.admin), Some(10_000));
+        assert_eq!(t.client().get_fixed_share(&t.oracle), None);
+    }
+
+    #[test]
     fn distribute_fixed_credits_basis_point_shares() {
         let t = setup();
         let shares = vec![
@@ -1704,6 +1741,7 @@ mod cycle_root_and_ttl {
 
 mod views {
     use super::*;
+    use crate::storage::INSTANCE_TTL_LEDGERS;
 
     #[test]
     fn get_admin_and_get_oracle_return_the_stored_addresses() {
@@ -1726,5 +1764,38 @@ mod views {
             client.try_get_oracle(),
             Err(Ok(SplitStreamError::NotInitialized))
         );
+    }
+
+    #[test]
+    fn read_only_views_emit_no_events_and_leave_the_instance_ttl_untouched() {
+        let t = setup();
+        let client = t.client();
+        let ttl = || {
+            t.env
+                .as_contract(&t.contract_id, || t.env.storage().instance().get_ttl())
+        };
+
+        // Warm up state for the vesting / fixed-share / admin views.
+        let shares = vec![&t.env, (t.admin.clone(), 10_000_u32)];
+        client.configure_fixed_shares(&shares);
+        client.create_vesting(&t.admin, &100, &10);
+        let ttl_before = ttl();
+        assert!(ttl_before >= INSTANCE_TTL_LEDGERS);
+
+        assert_eq!(client.get_vesting_remaining(&t.admin), 100);
+        assert!(t.env.events().all().events().is_empty());
+        assert_eq!(ttl(), ttl_before);
+
+        assert_eq!(client.get_fixed_share(&t.admin), Some(10_000));
+        assert!(t.env.events().all().events().is_empty());
+        assert_eq!(ttl(), ttl_before);
+
+        assert_eq!(client.get_admin(), t.admin);
+        assert!(t.env.events().all().events().is_empty());
+        assert_eq!(ttl(), ttl_before);
+
+        assert_eq!(client.get_oracle(), t.oracle);
+        assert!(t.env.events().all().events().is_empty());
+        assert_eq!(ttl(), ttl_before);
     }
 }

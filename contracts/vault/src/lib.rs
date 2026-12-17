@@ -455,6 +455,13 @@ impl SplitStreamVault {
         storage::get_fixed_shares(&env)
     }
 
+    /// A single recipient's basis points in the fixed split list, or `None`
+    /// when shares are unconfigured or the recipient is absent. Consistent
+    /// with `get_fixed_shares`; read-only (no TTL bump, no event).
+    pub fn get_fixed_share(env: Env, recipient: Address) -> Option<u32> {
+        fixed_split::get_fixed_share(&env, &recipient)
+    }
+
     /// Sum of every contributor's outstanding pull-payment balance.
     pub fn get_total_credited(env: Env) -> i128 {
         storage::get_credited_total(&env)
