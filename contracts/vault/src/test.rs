@@ -274,13 +274,60 @@ mod deposit_claims {
         t.client().post_cycle_root(&1, &root, &1_000);
         t.env.ledger().set_timestamp(CHALLENGE_WINDOW_SECS);
 
-        t.client()
-            .credit_claim(&t.admin, &1, &400, proof_for(&claims, &t.admin));
+        assert_eq!(
+            t.client()
+                .credit_claim(&t.admin, &1, &400, proof_for(&claims, &t.admin)),
+            400
+        );
         assert_eq!(t.client().get_balance(&t.admin), 400);
 
         t.client().withdraw(&t.admin);
         assert_eq!(t.client().get_balance(&t.admin), 0);
         assert_eq!(t.token_balance(&t.admin), 400);
+    }
+
+    #[test]
+    fn credit_claim_returns_the_credited_amount() {
+        let t = setup();
+        fund_vault(&t, 10_000);
+        let (root, claims) =
+            build_manifest(&t.env, &[(t.admin.clone(), 400), (t.oracle.clone(), 600)]);
+        t.client().post_cycle_root(&1, &root, &1_000);
+        t.env.ledger().set_timestamp(CHALLENGE_WINDOW_SECS);
+
+        // Each successful claim returns the input amount, for the first and
+        // the second contributor alike.
+        assert_eq!(
+            t.client()
+                .credit_claim(&t.admin, &1, &400, proof_for(&claims, &t.admin)),
+            400
+        );
+        assert_eq!(
+            t.client()
+                .credit_claim(&t.oracle, &1, &600, proof_for(&claims, &t.oracle)),
+            600
+        );
+        assert_eq!(t.client().get_balance(&t.admin), 400);
+        assert_eq!(t.client().get_balance(&t.oracle), 600);
+
+        // A second cycle on the same contributor returns its own amount, and
+        // the pull-payment balance accumulates.
+        let (root2, claims2) = build_manifest(&t.env, &[(t.admin.clone(), 250)]);
+        t.client().post_cycle_root(&2, &root2, &250);
+        t.env.ledger().set_timestamp(2 * CHALLENGE_WINDOW_SECS);
+        assert_eq!(
+            t.client()
+                .credit_claim(&t.admin, &2, &250, proof_for(&claims2, &t.admin)),
+            250
+        );
+        assert_eq!(t.client().get_balance(&t.admin), 650);
+
+        // Error paths are unchanged and never return a credited amount.
+        assert_eq!(
+            t.client()
+                .try_credit_claim(&t.admin, &1, &400, proof_for(&claims, &t.admin)),
+            Err(Ok(SplitStreamError::AlreadyClaimed))
+        );
     }
 
     #[test]

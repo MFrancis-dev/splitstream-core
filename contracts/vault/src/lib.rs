@@ -204,6 +204,9 @@ impl SplitStreamVault {
     /// Prove a `(contributor, amount)` entry against the current cycle root
     /// and credit the contributor's pull-payment balance.
     ///
+    /// Returns the credited amount (the `amount` argument) on success. Error
+    /// paths and the `claim_credited` event are unchanged.
+    ///
     /// Enforces the challenge window: claims are rejected until 24h have
     /// elapsed since `posted_at`. The first successful claim sets
     /// `claims_started`, making the root final.
@@ -213,7 +216,7 @@ impl SplitStreamVault {
         cycle_id: u64,
         amount: i128,
         proof: Vec<BytesN<32>>,
-    ) -> Result<(), SplitStreamError> {
+    ) -> Result<i128, SplitStreamError> {
         claims::credit_claim(&env, &contributor, cycle_id, amount, &proof)
     }
 
