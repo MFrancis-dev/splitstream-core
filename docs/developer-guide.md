@@ -298,10 +298,40 @@ Check that the contract responds before using it:
 stellar contract invoke --id <VAULT_CONTRACT_ID> --network testnet -- get_fixed_shares
 ```
 
-On a fresh, initialized vault that returns an empty list. There is no view that
-returns the admin, oracle or token — they live in instance storage and are only
-read by the state-changing paths. If `initialize` never ran, the first
-state-changing call returns `NotInitialized` (code 1).
+On a fresh, initialized vault that returns an empty list. `get_admin` and
+`get_oracle` read back the stored keys (returning `NotInitialized`, code 1,
+before `initialize`); there is still no view for the token address. If
+`initialize` never ran, the first state-changing call returns `NotInitialized`
+(code 1).
+
+```bash
+stellar contract invoke --id <VAULT_CONTRACT_ID> --network testnet -- get_admin
+stellar contract invoke --id <VAULT_CONTRACT_ID> --network testnet -- get_oracle
+stellar contract invoke --id <VAULT_CONTRACT_ID> --network testnet -- get_vesting_remaining --contributor <ADDRESS>
+stellar contract invoke --id <VAULT_CONTRACT_ID> --network testnet -- get_fixed_share --recipient <ADDRESS>
+```
+
+### SDK examples for the read-only views
+
+`get_vesting_remaining` is the canonical way to read what is still owed under
+a vesting schedule — it returns `total - claimed` floored at zero, and `0` when
+the contributor has no schedule, so clients never need to subtract the two
+fields themselves or guard against underflow:
+
+```ts
+// SDK (splitstream-sdk-cli) style: remaining vesting in one simulation
+const remaining: bigint = await vault.get_vesting_remaining(contributor);
+// Equivalent to the old client-side recomputation, without the underflow trap:
+// const v = await vault.get_vesting(contributor);
+// const remaining = v ? v.total - v.claimed : 0n;
+```
+
+The same pattern applies to the other new views: `get_fixed_share(recipient)`
+returns the recipient's basis points as `Option<u32>` (`null`/`None` when the
+split list is unconfigured or the address is absent) instead of scanning
+`get_fixed_shares()`; `get_admin()` and `get_oracle()` return the stored
+addresses for operational checks after deployment. None of these views emit
+events or extend any TTL.
 
 ### After deploying
 

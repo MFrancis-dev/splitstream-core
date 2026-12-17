@@ -12,6 +12,9 @@ plainly where no recovery exists in this release.
 The admin and oracle addresses are set once in `initialize` and cannot be
 changed: this contract has no rotation function for either key, and no function
 to change the settlement token. Treat both keys as permanent for a deployment.
+The stored keys can be read back with the read-only `get_admin()` and
+`get_oracle()` views (both return `NotInitialized`, code 1, before
+`initialize`); reads emit no events and bump no TTL.
 
 ## Oracle key operations runbook
 
@@ -190,7 +193,9 @@ Rules and gotchas:
 - The call overwrites the previous list in one write. Re-configuring is safe and
   emits `fixed_shares_configured` with the new list.
 - `get_fixed_shares()` reads the current list. It returns an empty vector when
-  the list was never configured.
+  the list was never configured. `get_fixed_share(recipient)` returns that
+  recipient's basis points as `Option<u32>`, or `None` when unconfigured or
+  absent.
 
 Distributing:
 

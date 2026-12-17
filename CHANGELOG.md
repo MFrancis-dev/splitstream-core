@@ -71,6 +71,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   append-only `TooManyFixedShares` error 21 when exceeded. At the cap one
   `distribute_fixed` call was measured at ~2.6M CPU instructions and ~0.72MB
   memory in the SDK test estimator.
+- Read-only views for operational tooling and clients:
+  - `get_vesting_remaining(contributor) -> i128` returns `total - claimed`
+    (floored at zero) for an existing vesting schedule and `0` when there is
+    no schedule, so clients no longer subtract the fields themselves.
+  - `get_admin() -> Result<Address, SplitStreamError>` and
+    `get_oracle() -> Result<Address, SplitStreamError>` return the stored
+    addresses and `NotInitialized` (1) before `initialize`.
+  - `get_fixed_share(recipient) -> Option<u32>` returns a single recipient's
+    basis points from the fixed split list, or `None` when shares are
+    unconfigured or the address is absent; consistent with
+    `get_fixed_shares`.
+  All four are pure reads: no storage writes, no TTL bump and no event.
 - Redeployed the hardened contract to Testnet at
   `CB456KGXH4233BHW5BUEJMN6OJ4ZMWMPP3OXJU5HVQ2T2F7A7XHWLTAT` (admin
   `GDTEFWNE6KIWYKU4GIVINPIIQ26E2ZMNCHCQOHFUIEFV3E4UJWVROB54`, oracle
@@ -109,6 +121,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pending request still succeeds and emits nothing.
 - `SweepRequestData` gains `timelock_secs`, captured from the configured sweep
   timelock at request time.
+- **`credit_claim` returns the credited amount.** The signature is now
+  `credit_claim(contributor, cycle_id, amount, proof) -> Result<i128,
+  SplitStreamError>`, returning the `amount` credited on success so callers do
+  not need a follow-up `get_balance`. Reviewed against the frozen-surface
+  rule: the `claim_credited` event payload, the error set and every error path
+  are unchanged, and callers that ignore the return value keep working. SDK
+  and indexer impact: clients can use the returned `i128` directly (and must
+  not read an amount on error); the indexer's event decoding is unaffected
+  because the topic tuple is untouched. Documented in
+  `docs/contract-reference.md`.
 - Dependencies and tooling aligned on `soroban-sdk` 28.0.0 and `stellar-cli`
   28.1.0 (CI previously pinned CLI 27.1.0 while Cargo resolved SDK 28.0.0, and
   the docs still advertised 27.0.6). SDK 28 refuses to emit a contract artifact
