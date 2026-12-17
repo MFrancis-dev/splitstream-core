@@ -431,6 +431,13 @@ impl SplitStreamVault {
         storage::get_vesting(&env, &contributor)
     }
 
+    /// Remaining amount still owed under a contributor's vesting schedule
+    /// (`total - claimed`, floored at zero); `0` when there is no schedule.
+    /// Read-only: no storage writes, no TTL bump and no event.
+    pub fn get_vesting_remaining(env: Env, contributor: Address) -> i128 {
+        vesting::get_vesting_remaining(&env, &contributor)
+    }
+
     /// The configured fixed split list.
     pub fn get_fixed_shares(env: Env) -> Vec<(Address, u32)> {
         storage::get_fixed_shares(&env)

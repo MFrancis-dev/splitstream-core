@@ -724,6 +724,45 @@ mod fixed_vesting_sweep {
     }
 
     #[test]
+    fn get_vesting_remaining_tracks_total_minus_claimed() {
+        let t = setup();
+        let stranger = Address::generate(&t.env);
+        // No schedule: documented default is 0, not an error.
+        assert_eq!(t.client().get_vesting_remaining(&t.admin), 0);
+        assert_eq!(t.client().get_vesting_remaining(&stranger), 0);
+
+        fund_vault(&t, 10_000);
+        t.env.ledger().set_sequence_number(100);
+        t.client().create_vesting(&t.admin, &1_000, &100);
+
+        // Nothing claimed yet: the whole schedule is remaining.
+        assert_eq!(t.client().get_vesting_remaining(&t.admin), 1_000);
+
+        t.env.ledger().set_sequence_number(150);
+        assert_eq!(t.client().claim_vested(&t.admin), 500);
+        assert_eq!(t.client().get_vesting_remaining(&t.admin), 500);
+        // Matches the canonical formula total - claimed.
+        let schedule = t.client().get_vesting(&t.admin).unwrap();
+        assert_eq!(
+            t.client().get_vesting_remaining(&t.admin),
+            schedule.total - schedule.claimed
+        );
+
+        t.env.ledger().set_sequence_number(200);
+        assert_eq!(t.client().claim_vested(&t.admin), 500);
+        assert_eq!(t.client().get_vesting_remaining(&t.admin), 0);
+        // Fully claimed stays 0 and never goes negative.
+        assert_eq!(t.client().get_vesting_remaining(&t.admin), 0);
+
+        // A re-created schedule with total == claimed leaves nothing
+        // outstanding (0, not negative).
+        t.env.ledger().set_sequence_number(300);
+        t.client().create_vesting(&t.admin, &1_000, &100);
+        assert_eq!(t.client().get_vesting_remaining(&t.admin), 0);
+        assert_eq!(t.client().claim_vested(&t.admin), 0);
+    }
+
+    #[test]
     fn claim_vested_reports_no_vesting_schedule_for_unknown_contributor() {
         let t = setup();
         let stranger = Address::generate(&t.env);
